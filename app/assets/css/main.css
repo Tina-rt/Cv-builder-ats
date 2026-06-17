@@ -187,11 +187,28 @@ body {
   overflow: hidden;
 }
 
+.main-workspace.readonly-mode {
+  grid-template-columns: 1fr;
+  height: 100vh;
+}
+
+.preview-panel.readonly-mode {
+  padding: 3rem 2rem;
+  background-color: #0b0f19;
+}
+
+.preview-panel.readonly-mode .resume-paper {
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7);
+}
+
 @media (max-width: 1024px) {
   .main-workspace {
     grid-template-columns: 1fr;
     height: auto;
     overflow: visible;
+  }
+  .main-workspace.readonly-mode {
+    height: auto;
   }
 }
 
@@ -785,4 +802,19 @@ textarea {
     size: auto;
     margin: 0 !important; /* Forces the browser to hide headers and footers (date, URL, page title) */
   }
+}
+
+/* SVG icon layouts */
+svg {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.btn svg {
+  margin-right: 0.35rem;
+}
+.logo-icon svg {
+  margin-right: 0;
+}
+.toast-icon svg {
+  margin-right: 0;
 }

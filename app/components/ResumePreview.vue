@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { useResume } from '~/composables/useResume'
 
-const { resumeData, printResume } = useResume()
+const { resumeData, printResume, isReadOnly } = useResume()
 
 // Helper to convert multiline text into bullet lists
 const getBullets = (text: string): string[] => {
   if (!text) return []
   return text
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => {
+      let l = line.trim()
+      // Strip common bullet points at the beginning of the line
+      l = l.replace(/^[•\-\*\u2022\u25E6\u2023\u2043\u25C6\u25A0]\s*/, '')
+      return l
+    })
     .filter((line) => line.length > 0)
 }
 
@@ -27,8 +32,27 @@ const hasContactLinks = computed(() => {
 
 <template>
   <div class="preview-panel-inner" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
-    <!-- Preview & Print Controls Bar -->
-    <div class="preview-controls">
+    
+    <!-- Recruiter (Read Only) Controls Bar -->
+    <div v-if="isReadOnly" class="preview-controls recruiter-bar">
+      <div class="recruiter-info">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide-icon"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <span><strong>Mode Aperçu Recruteur</strong> — Lecture seule</span>
+      </div>
+      <div style="display: flex; gap: 0.5rem;">
+        <button class="btn btn-secondary" @click="isReadOnly = false" style="background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1);">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          Éditer ce CV
+        </button>
+        <button class="btn btn-primary" @click="printResume">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+          Imprimer / PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Standard Preview & Print Controls Bar -->
+    <div v-else class="preview-controls">
       <!-- Template Selection -->
       <div class="control-group">
         <label for="p-template">Modèle :</label>
@@ -82,7 +106,8 @@ const hasContactLinks = computed(() => {
       </div>
 
       <button class="btn btn-primary" @click="printResume">
-        <span style="font-size: 1.1rem; line-height: 1;">🖨️</span> Télécharger en PDF
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+        Télécharger en PDF
       </button>
     </div>
 
@@ -131,7 +156,7 @@ const hasContactLinks = computed(() => {
 
               <!-- SUMMARY -->
               <div v-if="resumeData.summary" class="cv-section">
-                <h2 class="cv-section-title">Profil professionnel</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.summary || 'Profil professionnel' }}</h2>
                 <div class="cv-summary">
                   <p>{{ resumeData.summary }}</p>
                 </div>
@@ -139,7 +164,7 @@ const hasContactLinks = computed(() => {
 
               <!-- WORK EXPERIENCE -->
               <div v-if="resumeData.experience.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Expériences professionnelles</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.experience || 'Expériences professionnelles' }}</h2>
                 <div v-for="exp in resumeData.experience" :key="exp.id" class="cv-item">
                   <div class="cv-item-header">
                     <span class="cv-item-title">{{ exp.company }}</span>
@@ -157,7 +182,7 @@ const hasContactLinks = computed(() => {
 
               <!-- EDUCATION -->
               <div v-if="resumeData.education.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Formation</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.education || 'Formation' }}</h2>
                 <div v-for="edu in resumeData.education" :key="edu.id" class="cv-item">
                   <div class="cv-item-header">
                     <span class="cv-item-title">{{ edu.school }}</span>
@@ -175,7 +200,7 @@ const hasContactLinks = computed(() => {
 
               <!-- PROJECTS -->
               <div v-if="resumeData.projects.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Projets clés</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.projects || 'Projets clés' }}</h2>
                 <div v-for="proj in resumeData.projects" :key="proj.id" class="cv-item">
                   <div class="cv-item-header">
                     <span class="cv-item-title">{{ proj.name }}</span>
@@ -193,19 +218,19 @@ const hasContactLinks = computed(() => {
 
               <!-- SKILLS -->
               <div v-if="resumeData.skills.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Compétences & Expertise</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.skills || 'Compétences & Expertise' }}</h2>
                 <div class="cv-skills-grid">
                   <div v-for="skill in resumeData.skills" :key="skill.id" class="cv-skill-line-wrapper" style="margin-bottom: 0.35rem;">
                     <!-- Multiline skills layout -->
                     <div v-if="skill.keywords.includes('\n')" class="cv-skill-multiline">
-                      <span class="cv-skill-cat" style="display: block; font-weight: 700; margin-bottom: 0.2rem;">{{ skill.category }} :</span>
+                      <span v-if="skill.category" class="cv-skill-cat" style="display: block; font-weight: 700; margin-bottom: 0.2rem;">{{ skill.category }} :</span>
                       <ul class="cv-description-list" style="margin-top: 0.15rem;">
                         <li v-for="(bullet, index) in getBullets(skill.keywords)" :key="index">{{ bullet }}</li>
                       </ul>
                     </div>
                     <!-- Standard single-line layout -->
                     <div v-else class="cv-skill-line">
-                      <span class="cv-skill-cat">{{ skill.category }} :</span>
+                      <span v-if="skill.category" class="cv-skill-cat">{{ skill.category }} :</span>
                       <span>{{ skill.keywords }}</span>
                     </div>
                   </div>
@@ -214,7 +239,7 @@ const hasContactLinks = computed(() => {
 
               <!-- CERTIFICATIONS -->
               <div v-if="resumeData.certifications.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Certifications</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.certifications || 'Certifications' }}</h2>
                 <div v-for="cert in resumeData.certifications" :key="cert.id" class="cv-item" style="margin-bottom: 0.35rem;">
                   <div class="cv-item-header">
                     <span><strong>{{ cert.name }}</strong> — {{ cert.issuer }}</span>
@@ -225,7 +250,7 @@ const hasContactLinks = computed(() => {
 
               <!-- LANGUAGES -->
               <div v-if="resumeData.languages.length > 0" class="cv-section">
-                <h2 class="cv-section-title">Langues</h2>
+                <h2 class="cv-section-title">{{ resumeData.sectionTitles?.languages || 'Langues' }}</h2>
                 <div class="cv-skills-grid">
                   <div v-for="lang in resumeData.languages" :key="lang.id" class="cv-skill-line">
                     <span class="cv-skill-cat" style="min-width: 100px;">{{ lang.name }} :</span>
@@ -246,10 +271,32 @@ const hasContactLinks = computed(() => {
 
     <!-- Print Tip Help Alert -->
     <div class="print-tip">
-      <span style="font-size: 1.25rem;">💡</span>
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
       <div>
         <strong>Conseil pour enregistrer en PDF :</strong> Lorsque la fenêtre d'impression s'ouvre, sélectionnez <strong>Enregistrer au format PDF</strong> comme Destination. Réglez les Marges sur <strong>Aucun</strong> (ou Par défaut) et assurez-vous de <strong>décocher</strong> l'option Graphiques d'arrière-plan.
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Recruiter bar styles */
+.recruiter-bar {
+  border-left: 4px solid var(--accent-color);
+  background: rgba(30, 41, 59, 0.6) !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.recruiter-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+.recruiter-info svg {
+  color: var(--accent-color);
+}
+</style>

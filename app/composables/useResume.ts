@@ -72,6 +72,16 @@ export interface ResumeStyle {
   photoShape: 'circle' | 'square'
 }
 
+export interface SectionTitles {
+  summary: string
+  experience: string
+  education: string
+  projects: string
+  skills: string
+  certifications: string
+  languages: string
+}
+
 export interface ResumeData {
   personal: PersonalInfo
   summary: string
@@ -82,9 +92,20 @@ export interface ResumeData {
   languages: Language[]
   certifications: Certification[]
   styles: ResumeStyle
+  sectionTitles?: SectionTitles
 }
 
 const STORAGE_KEY = 'ats_cv_generator_data'
+
+export const defaultSectionTitles = (): SectionTitles => ({
+  summary: 'Profil professionnel',
+  experience: 'Expériences professionnelles',
+  education: 'Formation',
+  projects: 'Projets clés',
+  skills: 'Compétences & Expertise',
+  certifications: 'Certifications',
+  languages: 'Langues'
+})
 
 const createEmptyResume = (): ResumeData => ({
   personal: {
@@ -113,7 +134,8 @@ const createEmptyResume = (): ResumeData => ({
     pageMargins: 'normal',
     showPhoto: false,
     photoShape: 'circle'
-  }
+  },
+  sectionTitles: defaultSectionTitles()
 })
 
 const sampleResumeData: ResumeData = {
@@ -233,29 +255,118 @@ const sampleResumeData: ResumeData = {
     pageMargins: 'normal',
     showPhoto: false,
     photoShape: 'circle'
+  },
+  sectionTitles: defaultSectionTitles()
+}
+
+// Compression and decompression utilities
+const compressData = async (dataStr: string): Promise<string> => {
+  try {
+    if (typeof CompressionStream !== 'undefined') {
+      const stream = new Blob([dataStr]).stream()
+      const compressedStream = stream.pipeThrough(new CompressionStream('deflate'))
+      const response = new Response(compressedStream)
+      const blob = await response.blob()
+      const buffer = await blob.arrayBuffer()
+      
+      // Convert buffer to base64url safely in browser
+      let binary = ''
+      const bytes = new Uint8Array(buffer)
+      const len = bytes.byteLength
+      for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i])
+      }
+      const base64 = btoa(binary)
+      return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    }
+  } catch (err) {
+    console.warn('CompressionStream failed, falling back to standard base64:', err)
   }
+  
+  // Fallback to simple base64url
+  const base64 = btoa(unescape(encodeURIComponent(dataStr)))
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+const decompressData = async (base64url: string): Promise<string> => {
+  let base64 = base64url.replace(/-/g, '+').replace(/_/g, '/')
+  while (base64.length % 4) base64 += '='
+  
+  try {
+    if (typeof DecompressionStream !== 'undefined') {
+      const binary = atob(base64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i)
+      }
+      const stream = new Blob([bytes]).stream()
+      const decompressedStream = stream.pipeThrough(new DecompressionStream('deflate'))
+      const response = new Response(decompressedStream)
+      return await response.text()
+    }
+  } catch (err) {
+    console.warn('DecompressionStream failed, trying fallback decoding:', err)
+  }
+  
+  // Fallback to standard base64url decode
+  return decodeURIComponent(escape(atob(base64)))
 }
 
 // Global shared state
 const resumeData = ref<ResumeData>(createEmptyResume())
+const isReadOnly = ref(false)
 
 export const useResume = () => {
-  // Load from localStorage on mounted
-  const init = () => {
+  // Load from localStorage or URL parameter on mounted
+  const init = async (): Promise<'url' | 'local' | 'sample' | null> => {
     if (import.meta.client) {
+      // 1. Try loading from URL hash fragment (pure client-side, avoids server 414 error)
+      const hash = window.location.hash
+      if (hash && hash.startsWith('#data=')) {
+        const parts = hash.substring(6).split('&')
+        const encodedData = parts[0]
+        isReadOnly.value = parts.includes('view=readonly')
+        try {
+          const decompressed = await decompressData(encodedData)
+          if (decompressed) {
+            const parsed = JSON.parse(decompressed)
+            if (!parsed.sectionTitles) {
+              parsed.sectionTitles = defaultSectionTitles()
+            }
+            resumeData.value = parsed
+            // Clear hash from URL so it doesn't clutter or bookmark with old data if they edit
+            window.history.replaceState(null, '', window.location.pathname)
+            return 'url'
+          }
+        } catch (e) {
+          console.error('Failed to load shared CV data from URL hash:', e)
+        }
+      } else {
+        isReadOnly.value = false
+      }
+
+      // 2. Fallback to localStorage
       const data = localStorage.getItem(STORAGE_KEY)
       if (data) {
         try {
-          resumeData.value = JSON.parse(data)
+          const parsed = JSON.parse(data)
+          if (!parsed.sectionTitles) {
+            parsed.sectionTitles = defaultSectionTitles()
+          }
+          resumeData.value = parsed
+          return 'local'
         } catch (e) {
           console.error('Failed to parse resume data from storage, using empty.', e)
           resumeData.value = createEmptyResume()
+          return null
         }
       } else {
         // Load sample by default so the page looks ready and beautiful
         resumeData.value = JSON.parse(JSON.stringify(sampleResumeData))
+        return 'sample'
       }
     }
+    return null
   }
 
   // Watch state changes and save to local storage
@@ -275,6 +386,14 @@ export const useResume = () => {
 
   const clearAll = () => {
     resumeData.value = createEmptyResume()
+  }
+
+  const generateShareUrl = async (mode: 'edit' | 'readonly' = 'edit'): Promise<string> => {
+    if (!import.meta.client) return ''
+    const dataStr = JSON.stringify(resumeData.value)
+    const compressed = await compressData(dataStr)
+    const suffix = mode === 'readonly' ? '&view=readonly' : ''
+    return `${window.location.origin}${window.location.pathname}#data=${compressed}${suffix}`
   }
 
   // Reordering helpers
@@ -409,9 +528,11 @@ export const useResume = () => {
 
   return {
     resumeData,
+    isReadOnly,
     init,
     loadSample,
     clearAll,
+    generateShareUrl,
     addExperience,
     removeExperience,
     moveExperience,
